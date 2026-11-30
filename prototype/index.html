@@ -761,7 +761,8 @@ body {
       <div class="card tappable" data-event="英语" data-repeat="weekly"><div class="ev-title">🔤 英语 · 每周二/四 19:00</div><div class="ev-meta">线上 · 责任：妈妈</div><div class="inline-actions"><span class="link-action">进详情</span><span class="link-action muted">取消本次</span><span class="link-action danger">删除此后</span></div></div>
       <div class="card tappable" data-open-task-detail="阅读 20 分钟"><div class="ev-title">📖 阅读 · 每天 20 分钟 <span class="chip gray">打卡任务</span></div><div class="ev-meta">责任：妈妈 · 连续 5 天</div><div class="inline-actions"><span class="link-action">编辑</span><span class="link-action muted">暂停提醒</span><span class="link-action danger">归档</span></div></div>
       <div class="card tappable" data-open-task-detail="跳绳 100 个"><div class="ev-title">🤸 跳绳 · 每天 100 个 <span class="chip gray">打卡任务</span></div><div class="ev-meta">责任：爸爸</div><div class="inline-actions"><span class="link-action">编辑</span><span class="link-action muted">暂停提醒</span><span class="link-action danger">归档</span></div></div>
-      <div class="card tappable" data-legacy-task data-open-task-detail="旧版任务"><div class="ev-title">旧版任务 <span class="chip gray">已停用</span></div><div class="ev-meta">不再提供打卡和提醒；历史记录保留。</div><div class="inline-actions"><span class="link-action">查看管理</span><span class="link-action danger">归档</span></div></div>
+      <div class="card tappable" data-legacy-task data-open-task-detail="阅读照片"><div class="ev-title">阅读照片 <span class="chip gray">已停用</span></div><div class="ev-meta">不再提供打卡和提醒；历史记录保留。</div><div class="inline-actions"><span class="link-action">查看管理</span><span class="link-action danger">归档</span></div></div>
+      <div class="card tappable" data-legacy-task data-open-task-detail="书法照片"><div class="ev-title">书法照片 <span class="chip gray">已停用</span></div><div class="ev-meta">不再提供打卡和提醒；历史记录保留。</div><div class="inline-actions"><span class="link-action">查看管理</span><span class="link-action danger">归档</span></div></div>
       <div class="group-label">果果</div>
       <div class="card tappable" data-event="游泳比赛" data-repeat="single"><div class="ev-title">🏊 游泳比赛 · 11月8日 10:00</div><div class="ev-meta">蓝旗游泳 · 责任：爸爸</div><div class="inline-actions"><span class="link-action">进详情</span><span class="link-action danger">删除此日程</span></div></div>
     </div>
@@ -1160,14 +1161,14 @@ body {
     nav('scr-task-create');
     return true;
   }
-  function openTaskDetail(title) {
+  function openTaskDetail(title, legacy) {
     if (!requireAdminAction('管理打卡任务')) return false;
-    taskDetailLegacy = title === '旧版任务';
+    taskDetailLegacy = !!legacy;
     document.getElementById('legacy-task-note').hidden = !taskDetailLegacy;
     document.getElementById('task-detail-actions').hidden = taskDetailLegacy;
     document.getElementById('task-records-section').hidden = taskDetailLegacy;
     document.getElementById('task-detail-remind').textContent = taskDetailLegacy ? '已停用' : '20:00 未完成提醒';
-    document.getElementById('task-detail-title').textContent = title || '阅读 20 分钟';
+    document.getElementById('task-detail-title').textContent = (title || '阅读 20 分钟') + (taskDetailLegacy ? ' · 已停用' : '');
     document.getElementById('task-detail-goal').textContent = taskDetailLegacy ? '已停用' : ((title && title.indexOf('跳绳') >= 0) ? '每天 · 100 个' : '每天 · 20 分钟');
     nav('scr-task-detail');
     return true;
@@ -1213,12 +1214,12 @@ body {
   Array.prototype.forEach.call(document.querySelectorAll('[data-open-task-detail]'), function (el) {
     el.addEventListener('click', function (e) {
       e.stopPropagation();
-      openTaskDetail(el.getAttribute('data-open-task-detail'));
+      openTaskDetail(el.getAttribute('data-open-task-detail'), el.hasAttribute('data-legacy-task'));
     });
   });
   document.getElementById('btn-task-edit').addEventListener('click', function () { openTaskForm(true, document.getElementById('task-detail-title').textContent); });
   document.getElementById('btn-task-pause').addEventListener('click', function () { if (taskDetailLegacy) return toast('此旧版任务只能归档'); if (requireAdminAction('暂停任务提醒')) toast('已暂停提醒，任务仍可手动打卡（原型演示）'); });
-  document.getElementById('btn-task-archive').addEventListener('click', function () { if (requireAdminAction('归档任务')) toast('已归档任务；历史打卡保留（原型演示）'); });
+  document.getElementById('btn-task-archive').addEventListener('click', function () { if (!requireAdminAction('归档任务')) return; var name = document.getElementById('task-detail-title').textContent; if (confirm('归档「' + name + '」后，历史打卡记录仍保留。')) toast('已归档「' + name + '」；历史打卡保留（原型演示）'); });
   function canDeleteCheckin(submitMember) {
     return !!submitMember && (isAdmin() || submitMember === currentActorMember);
   }

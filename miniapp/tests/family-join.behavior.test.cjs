@@ -810,9 +810,39 @@ test('管理员管理列表保留旧任务归档入口，今日列表不提供�
   manage.refresh ? await manage.refresh() : await manage.onLoad()
   for(let i=0;i<8;i++)await settle()
   const all=(manage.data.groups||[]).flatMap(g=>g.items||[])
-  assert.ok(all.some(x=>x.title==='旧版任务，已停用'))
+  assert.ok(all.some(x=>x.title==='旧任务 · 已停用'))
   const daka=loadPage('pages/daka/index',app).page
   await daka.loadTasks();assert.equal(daka.data.groups.length,0)
+})
+
+
+test('同一孩子的旧任务在列表、详情和归档确认保留名称及准确ID', async () => {
+  const tasks = [51,52].map((id,i)=>({task_id:id,name:['阅读照片','书法照片'][i],goal_type:'photo',freq:'daily',child_member_id:10,owner_member_id:7}))
+  const writes = []
+  const members = [{member_id:10,type:'virtual',name:'孩子'},{member_id:7,type:'real',user_id:7,name:'妈妈',is_admin:true}]
+  const app = baseApp({globalData:{familyId:100,user:{user_id:7},isAdmin:true},request:(url,options={})=>{
+    if(options.method){writes.push({url,method:options.method});return Promise.resolve()}
+    return Promise.resolve(url==='/v1/tasks'?tasks:url.includes('/members')?members:[])
+  }})
+  const manage = loadPage('pages/manage/index',app).page
+  await manage.refresh(); for(let i=0;i<8;i++)await settle()
+  const items = manage.data.groups.flatMap(g=>g.items)
+  for(const task of tasks){
+    const item=items.find(x=>x.task.task_id===task.task_id)
+    assert.equal(item.title,task.name+' · 已停用')
+    const modals=[]
+    const {page}=loadPage('pages/task-detail/index',app,{showModal:o=>modals.push(o)})
+    await page.onLoad({task_id:task.task_id,name:'伪造名称'})
+    assert.equal(page.data.title,task.name+' · 已停用'); assert.equal(page.data.legacy,true)
+    page.editTask();page.pauseTask();assert.equal(writes.length,tasks.indexOf(task))
+    page.archiveTask();assert.ok(modals[0].content.includes('「'+task.name+'」'))
+    modals[0].success({confirm:false});await settle();assert.equal(writes.length,tasks.indexOf(task))
+    modals[0].success({confirm:true});await settle()
+    assert.deepEqual(writes[writes.length-1],{url:'/v1/tasks/'+task.task_id,method:'DELETE'})
+    members[1].is_admin=false;await page.refresh()
+    page.archiveTask();assert.equal(modals.length,1);assert.equal(page.data.canManage,false)
+    members[1].is_admin=true
+  }
 })
 
 ;(async () => {

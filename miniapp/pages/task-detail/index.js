@@ -84,7 +84,7 @@ Page({
         const task = (tasks || []).find((t) => String(t.task_id) === String(this.data.taskId))
         if (!task) { this.setData({loading:false,unavailable:true,task:null}); return }
         const legacy = !['timer','count'].includes(task.goal_type)
-        this.setData({task,legacy,unavailable:false,title:legacy?'旧版任务，已停用':task.name,goalLabel:goalLabel(task.goal_type,task.goal_value),freqLabel:freqLabel(task.freq,task.weekly_target),remindLabel:legacy?'已停用':task.remind_time || '未设置'})
+        this.setData({task,legacy,unavailable:false,title:legacy?(task.name || '未命名任务') + ' · 已停用':task.name,goalLabel:goalLabel(task.goal_type,task.goal_value),freqLabel:freqLabel(task.freq,task.weekly_target),remindLabel:legacy?'已停用':task.remind_time || '未设置'})
         const nameMap = {}
         const currentUserID = app.globalData.user && app.globalData.user.user_id
         this._currentMemberId = null
@@ -170,7 +170,7 @@ Page({
     const t = this.data.task
     wx.showModal({
       title: '归档任务',
-      content: this.data.legacy ? '归档这个旧版任务后，历史打卡记录仍保留。' : `归档「${t.name}」后，任务不再展示和提醒，历史打卡记录保留。`,
+      content: this.data.legacy ? `归档「${t.name || '未命名任务'}」（已停用）后，历史打卡记录仍保留。` : `归档「${t.name}」后，任务不再展示和提醒，历史打卡记录保留。`,
       confirmText: '归档',
       confirmColor: '#BF4A3C',
       success: (r) => {

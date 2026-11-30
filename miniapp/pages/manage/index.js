@@ -68,7 +68,7 @@ Page({
             id: 't' + t.task_id,
             isTask: true,
             task: t,
-            title: !['timer','count'].includes(t.goal_type) ? '旧版任务，已停用' : (TASK_EMOJI[t.goal_type] || '✅') + ' ' + t.name + ' · ' + (FREQ_LABEL[t.freq] || t.freq) + ' ' + goalSuffix(t),
+            title: !['timer','count'].includes(t.goal_type) ? (t.name || '未命名任务') + ' · 已停用' : (TASK_EMOJI[t.goal_type] || '✅') + ' ' + t.name + ' · ' + (FREQ_LABEL[t.freq] || t.freq) + ' ' + goalSuffix(t),
             meta: '责任：' + (nameMap[t.owner_member_id] || '—') + ' · 连续 ' + (t.streak_days || 0) + ' 天'
           })
         })
