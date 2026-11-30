@@ -2,12 +2,12 @@
   <view class="app-head">
     <text class="back" bindtap="goBack">‹ 返回</text>
     <text class="title">{{title || '手动补一条'}}</text>
-    <text class="sub">对照原图修改</text>
+    <text class="sub">对照识别原文修改</text>
   </view>
 
   <view class="body">
     <view class="field" wx:if="{{sourceText}}">
-      <text class="label">原图对应位置</text>
+      <text class="label">识别原文片段</text>
       <view class="crop">{{sourceText}}</view>
     </view>
 

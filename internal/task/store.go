@@ -49,7 +49,7 @@ func (s *Store) ListTasks(ctx context.Context, familyID uint64) ([]Task, error) 
 func (s *Store) UpdateTask(ctx context.Context, taskID, familyID uint64, updates map[string]any) error {
 	res := s.db.WithContext(ctx).
 		Model(&Task{}).
-		Where("task_id = ? AND family_id = ? AND status = ?", taskID, familyID, StatusActive).
+		Where("task_id = ? AND family_id = ? AND status = ? AND goal_type IN ?", taskID, familyID, StatusActive, []string{GoalTimer, GoalCount}).
 		Updates(updates)
 	if res.Error != nil {
 		return res.Error

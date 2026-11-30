@@ -38,7 +38,12 @@ type ScheduleVisibility interface {
 }
 
 // Service 路由触达、升级状态机、通道适配与回执。
+type TaskVisibility interface {
+	TaskNotificationVisibility(context.Context, uint64, uint64, uint64) (bool, error)
+}
+
 type Service struct {
+	tasks     TaskVisibility
 	schedules ScheduleVisibility
 	store     notifyStore
 	id        Identity
@@ -378,6 +383,14 @@ func cloneState(m map[string]any) map[string]any {
 func (s *Service) scheduleJobVisibility(ctx context.Context, job *NotifyJob) (bool, error) {
 	typ, _ := job.Payload["type"].(string)
 	source, _ := job.Payload["source_type"].(string)
+	taskJob := typ == "checkin_reminder" || typ == "task_reminder" || source == "checkin_reminder" || source == "task_reminder" || payloadID(job.Payload["task_id"]) > 0
+	if taskJob {
+		tid := payloadID(job.Payload["task_id"])
+		if tid == 0 || s.tasks == nil {
+			return false, nil
+		}
+		return s.tasks.TaskNotificationVisibility(ctx, job.TargetUserID, job.FamilyID, tid)
+	}
 	scheduleJob := strings.HasPrefix(typ, "schedule_") || strings.HasPrefix(source, "schedule_") || payloadID(job.Payload["instance_id"]) > 0 || payloadID(job.Payload["schedule_id"]) > 0
 	// Historical schedule owner jobs had no type or ID; task jobs have their own type.
 	if (typ == "" || (typ == "backup_notification" && payloadID(job.Payload["task_id"]) == 0)) && (job.Payload["start_time"] != nil || job.Payload["location"] != nil || job.Payload["note"] != nil) {
@@ -442,3 +455,5 @@ func payloadID(v any) uint64 {
 	}
 	return 0
 }
+
+func (s *Service) SetTaskVisibility(tasks TaskVisibility) { s.tasks = tasks }

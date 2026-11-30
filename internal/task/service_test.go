@@ -193,17 +193,17 @@ func TestValidatePayloadAllowsAlternateManualMethod(t *testing.T) {
 	if err := validatePayload(GoalCount, map[string]any{"seconds": float64(600)}, ""); err != nil {
 		t.Fatalf("count task should allow timer payload for manual checkin: %v", err)
 	}
-	if err := validatePayload(GoalPhoto, map[string]any{"photo": true}, "wxfile://tmp.jpg"); err != nil {
-		t.Fatalf("photo task should accept selected image key: %v", err)
+	if err := validatePayload(GoalPhoto, map[string]any{"photo": true}, "wxfile://tmp.jpg"); err == nil {
+		t.Fatal("photo payload must be retired")
 	}
 }
 
 func TestSubmitCheckinRejectsJsonMediaTosKey(t *testing.T) {
 	store, mock := newTaskTestStore(t)
-	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `tasks`")).WillReturnRows(taskRows(GoalPhoto))
+	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `tasks`")).WillReturnRows(taskRows(GoalCount))
 	svc := &Service{store: store, id: fakeTaskMembership{role: roleAdmin}}
 	_, err := svc.SubmitCheckin(context.Background(), 1, 100, 1, &CheckinInput{
-		Payload:     map[string]any{"photo": true},
+		Payload:     map[string]any{"count": float64(1)},
 		MediaTosKey: "wxfile://tmp.jpg",
 	}, "")
 	if err != ErrBadGoal {
@@ -214,7 +214,7 @@ func TestSubmitCheckinRejectsJsonMediaTosKey(t *testing.T) {
 	}
 }
 
-func TestSubmitPhotoCheckinStoresMysqlBlob(t *testing.T) {
+func TestRetainedLegacyPhotoImplementationStoresMysqlBlob(t *testing.T) {
 	store, mock := newTaskTestStore(t)
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `tasks`")).WillReturnRows(taskRows(GoalPhoto))
 	mock.ExpectQuery("FROM `checkins`").WillReturnRows(sqlmock.NewRows([]string{"checkin_id"}))
@@ -225,7 +225,7 @@ func TestSubmitPhotoCheckinStoresMysqlBlob(t *testing.T) {
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT `created_at` FROM `checkins`")).WillReturnRows(sqlmock.NewRows([]string{"created_at"}).AddRow(time.Now().UTC()))
 
 	svc := &Service{store: store, id: fakeTaskMembership{role: roleAdmin}}
-	got, err := svc.SubmitPhotoCheckin(context.Background(), 1, 100, 1, &PhotoInput{
+	got, err := svc.submitPhotoCheckinLegacy(context.Background(), 1, 100, 1, &PhotoInput{
 		Data:           pngBytes(),
 		ContentType:    "image/png",
 		IdempotencyKey: "idem-photo-1",
@@ -241,11 +241,11 @@ func TestSubmitPhotoCheckinStoresMysqlBlob(t *testing.T) {
 	}
 }
 
-func TestSubmitPhotoCheckinRejectsNonPhotoTask(t *testing.T) {
+func TestRetainedLegacyPhotoImplementationRejectsNonPhotoTask(t *testing.T) {
 	store, mock := newTaskTestStore(t)
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `tasks`")).WillReturnRows(taskRows(GoalCount))
 	svc := &Service{store: store, id: fakeTaskMembership{role: roleAdmin}}
-	_, err := svc.SubmitPhotoCheckin(context.Background(), 1, 100, 1, &PhotoInput{Data: pngBytes(), ContentType: "image/png"})
+	_, err := svc.submitPhotoCheckinLegacy(context.Background(), 1, 100, 1, &PhotoInput{Data: pngBytes(), ContentType: "image/png"})
 	if err != ErrBadGoal {
 		t.Fatalf("SubmitPhotoCheckin error = %v, want ErrBadGoal", err)
 	}
@@ -254,11 +254,11 @@ func TestSubmitPhotoCheckinRejectsNonPhotoTask(t *testing.T) {
 	}
 }
 
-func TestSubmitPhotoCheckinRejectsSpoofedContentType(t *testing.T) {
+func TestRetainedLegacyPhotoImplementationRejectsSpoofedContentType(t *testing.T) {
 	store, mock := newTaskTestStore(t)
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `tasks`")).WillReturnRows(taskRows(GoalPhoto))
 	svc := &Service{store: store, id: fakeTaskMembership{role: roleAdmin}}
-	_, err := svc.SubmitPhotoCheckin(context.Background(), 1, 100, 1, &PhotoInput{Data: []byte("not an image"), ContentType: "image/png"})
+	_, err := svc.submitPhotoCheckinLegacy(context.Background(), 1, 100, 1, &PhotoInput{Data: []byte("not an image"), ContentType: "image/png"})
 	if err != ErrBadGoal {
 		t.Fatalf("SubmitPhotoCheckin error = %v, want ErrBadGoal", err)
 	}
@@ -267,11 +267,11 @@ func TestSubmitPhotoCheckinRejectsSpoofedContentType(t *testing.T) {
 	}
 }
 
-func TestSubmitPhotoCheckinRejectsUnsafeImage(t *testing.T) {
+func TestRetainedLegacyPhotoImplementationRejectsUnsafeImage(t *testing.T) {
 	store, mock := newTaskTestStore(t)
 	mock.ExpectQuery(regexp.QuoteMeta("SELECT * FROM `tasks`")).WillReturnRows(taskRows(GoalPhoto))
 	svc := &Service{store: store, id: fakeTaskMembership{role: roleAdmin}, safety: fakeImageSafety{err: errors.New("unsafe")}}
-	_, err := svc.SubmitPhotoCheckin(context.Background(), 1, 100, 1, &PhotoInput{Data: pngBytes(), ContentType: "image/png"})
+	_, err := svc.submitPhotoCheckinLegacy(context.Background(), 1, 100, 1, &PhotoInput{Data: pngBytes(), ContentType: "image/png"})
 	if err != ErrImageUnsafe {
 		t.Fatalf("SubmitPhotoCheckin error = %v, want ErrImageUnsafe", err)
 	}

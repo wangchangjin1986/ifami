@@ -522,8 +522,8 @@ Page({
     this.closeFab()
     wx.navigateTo({ url: '/pages/import/index' })
   },
-  goReport() { wx.navigateTo({ url: '/pages/report/index' }) },
-  goTimeline() { wx.navigateTo({ url: '/pages/timeline/index' }) },
+
+
   goSettings() { wx.navigateTo({ url: '/pages/settings/index' }) },
 
   onPullDownRefresh() {

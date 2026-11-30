@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"ifami/internal/pkg/httpx"
 	"ifami/internal/pkg/logx"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -204,6 +206,16 @@ func (s *Service) UpdateTask(ctx context.Context, userID, familyID, taskID uint6
 	if err := s.requireWriter(ctx, userID, familyID); err != nil {
 		return err
 	}
+	source, err := s.store.FindTask(ctx, familyID, taskID)
+	if err != nil {
+		return err
+	}
+	if source == nil {
+		return ErrTaskNotFound
+	}
+	if source.GoalType == GoalPhoto {
+		return ErrContentDisabled
+	}
 	t, err := s.buildTask(ctx, familyID, in)
 	if err != nil {
 		return err
@@ -245,6 +257,15 @@ func (s *Service) SubmitCheckin(ctx context.Context, userID, familyID, taskID ui
 		return nil, ErrTaskNotFound
 	}
 
+	if !validGoalType(task.GoalType) {
+		return nil, ErrContentDisabled
+	}
+	if in.MediaTosKey != "" {
+		return nil, ErrBadGoal
+	}
+	if err := validatePayload(task.GoalType, in.Payload, in.MediaTosKey); err != nil {
+		return nil, err
+	}
 	// 幂等：同 key 已存在直接返回（含连续天数）。
 	if idempotencyKey != "" {
 		if existing, err := s.store.FindCheckinByIdempotency(ctx, familyID, idempotencyKey); err != nil {
@@ -265,12 +286,6 @@ func (s *Service) SubmitCheckin(ctx context.Context, userID, familyID, taskID ui
 		return nil, ErrOwnerRequired
 	}
 
-	if in.MediaTosKey != "" {
-		return nil, ErrBadGoal
-	}
-	if err := validatePayload(task.GoalType, in.Payload, in.MediaTosKey); err != nil {
-		return nil, err
-	}
 	hit := goalHit(task.GoalType, task.GoalValue, in.Payload)
 
 	c := &Checkin{
@@ -310,7 +325,15 @@ func (s *Service) SubmitCheckin(ctx context.Context, userID, familyID, taskID ui
 	return &SubmitResult{CheckinID: c.CheckinID, StreakDays: streak, GoalHit: hit}, nil
 }
 
+// SubmitPhotoCheckin is a retired public capability; no image is parsed or stored.
 func (s *Service) SubmitPhotoCheckin(ctx context.Context, userID, familyID, taskID uint64, in *PhotoInput) (*SubmitResult, error) {
+	if _, _, err := s.id.RequireActive(ctx, userID, familyID); err != nil {
+		return nil, err
+	}
+	return nil, ErrContentDisabled
+}
+
+func (s *Service) submitPhotoCheckinLegacy(ctx context.Context, userID, familyID, taskID uint64, in *PhotoInput) (*SubmitResult, error) {
 	actorMemberID, _, err := s.id.RequireActive(ctx, userID, familyID)
 	if err != nil {
 		return nil, err
@@ -451,7 +474,7 @@ func (s *Service) CheckinPhoto(ctx context.Context, userID, familyID, checkinID 
 	if _, _, err := s.id.RequireActive(ctx, userID, familyID); err != nil {
 		return nil, "", err
 	}
-	return s.store.FindCheckinPhoto(ctx, familyID, checkinID)
+	return nil, "", ErrContentDisabled
 }
 
 // ---- 内部辅助 ----
@@ -472,6 +495,9 @@ func (s *Service) RemindDue(ctx context.Context, now time.Time) error {
 	hhmm := localNow.Format("15:04")
 	for i := range rows {
 		t := &rows[i]
+		if !validGoalType(t.GoalType) {
+			continue
+		}
 		if !taskOccursOn(t.Freq, localNow) {
 			continue
 		}
@@ -537,6 +563,9 @@ func (s *Service) requireWriter(ctx context.Context, userID, familyID uint64) er
 
 // buildTask 校验入参并构造任务：孩子必须是虚拟成员，责任人必须是家庭成员。
 func (s *Service) buildTask(ctx context.Context, familyID uint64, in *TaskInput) (*Task, error) {
+	if in.GoalType == GoalPhoto {
+		return nil, ErrContentDisabled
+	}
 	if in.Name == "" || !validGoalType(in.GoalType) {
 		return nil, ErrBadGoal
 	}
@@ -617,7 +646,7 @@ func calcStreak(dates map[string]bool, now time.Time) int {
 }
 
 func validGoalType(t string) bool {
-	return t == GoalPhoto || t == GoalTimer || t == GoalCount
+	return t == GoalTimer || t == GoalCount
 }
 
 func validPhotoContentType(ct string) bool {
@@ -627,27 +656,30 @@ func validPhotoContentType(ct string) bool {
 
 // validatePayload 校验打卡负载与任务目标类型匹配。
 func validatePayload(goalType string, payload map[string]any, mediaTosKey string) error {
-	switch goalType {
-	case GoalPhoto:
-		if mediaTosKey == "" {
-			return ErrBadGoal
-		}
-	case GoalTimer:
-		if seconds, _ := payload["seconds"].(float64); seconds <= 0 {
-			if count, _ := payload["count"].(float64); count <= 0 {
-				return ErrBadGoal
-			}
-		}
-	case GoalCount:
-		if count, _ := payload["count"].(float64); count <= 0 {
-			if seconds, _ := payload["seconds"].(float64); seconds <= 0 {
-				return ErrBadGoal
-			}
-		}
-	default:
+	if !validGoalType(goalType) || mediaTosKey != "" || len(payload) == 0 {
 		return ErrBadGoal
 	}
+	for key, value := range payload {
+		if key != "seconds" && key != "count" {
+			return ErrBadGoal
+		}
+		v, ok := value.(float64)
+		if !ok || v <= 0 || math.IsNaN(v) || math.IsInf(v, 0) {
+			return ErrBadGoal
+		}
+	}
 	return nil
+}
+
+// Only numeric tool facts leave this module; historical UGC remains stored but unavailable.
+func numericPayload(payload map[string]any) map[string]any {
+	out := map[string]any{}
+	for _, key := range []string{"seconds", "count"} {
+		if v, ok := payload[key].(float64); ok && v > 0 && !math.IsNaN(v) && !math.IsInf(v, 0) {
+			out[key] = v
+		}
+	}
+	return out
 }
 
 func payloadSeconds(payload map[string]any) float64 {
@@ -674,14 +706,14 @@ func goalHit(goalType string, goalValue int, payload map[string]any) bool {
 }
 
 func toCheckinView(c *Checkin) CheckinView {
-	hasPhoto := c.PhotoContentType != ""
+	hasPhoto := false
 	return CheckinView{
 		CheckinID:      c.CheckinID,
 		TaskID:         c.TaskID,
 		ChildMemberID:  c.ChildMemberID,
 		SubmitMemberID: c.SubmitMemberID,
-		Payload:        c.Payload,
-		MediaTosKey:    c.MediaTosKey,
+		Payload:        numericPayload(c.Payload),
+		MediaTosKey:    "",
 		HasPhoto:       hasPhoto,
 		PhotoURL:       photoURL(c.CheckinID, hasPhoto),
 		CreatedAt:      c.CreatedAt.UTC().Format(time.RFC3339),
@@ -726,4 +758,20 @@ func weekStart(t time.Time) time.Time {
 	d := dateOnly(t)
 	daysFromMonday := (int(d.Weekday()) + 6) % 7 // Sunday=0 → 6, Monday=1 → 0 …
 	return d.AddDate(0, 0, -daysFromMonday)
+}
+
+// TaskNotificationVisibility is consumed by notify through an interface, never cross-table SQL.
+func (s *Service) TaskNotificationVisibility(ctx context.Context, userID, familyID, taskID uint64) (bool, error) {
+	if _, _, err := s.id.RequireActive(ctx, userID, familyID); err != nil {
+		var e *httpx.Err
+		if errors.As(err, &e) && e.HTTP == 403 && (e.Code == 1005 || e.Code == 1014) {
+			return false, nil
+		}
+		return false, err
+	}
+	task, err := s.store.FindTask(ctx, familyID, taskID)
+	if err != nil {
+		return false, err
+	}
+	return task != nil && validGoalType(task.GoalType) && task.RemindTime != "", nil
 }

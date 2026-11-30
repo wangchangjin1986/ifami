@@ -11,7 +11,7 @@ function freqLabel(t) {
 function goalSuffix(t) {
   if (t.goal_type === 'timer') return t.goal_value + ' 分钟'
   if (t.goal_type === 'count') return t.goal_value + ' 个'
-  if (t.goal_type === 'photo') return '拍照'
+  if (t.goal_type !== 'timer' && t.goal_type !== 'count') return '已停用'
   return ''
 }
 
@@ -88,7 +88,7 @@ Page({
         }
 
         const byChild = {}
-        ;(tasks || []).forEach((t) => {
+        ;(tasks || []).filter((t) => t.goal_type === 'timer' || t.goal_type === 'count').forEach((t) => {
           const cid = t.child_member_id || 0
           ;(byChild[cid] = byChild[cid] || []).push(t)
         })
@@ -118,7 +118,8 @@ Page({
 
   openTaskDetail(e) {
     const t = e.currentTarget.dataset.task
-    if (!this.data.isAdmin || !t) return
+    if (t && !['timer','count'].includes(t.goal_type)) return wx.showToast({title:'此任务已停用',icon:'none'})
+    if (!this.data.isAdmin || !t || !['timer','count'].includes(t.goal_type)) return
     wx.navigateTo({
       url: '/pages/task-detail/index?task_id=' + t.task_id +
         '&name=' + encodeURIComponent(t.name || '') +
@@ -135,7 +136,8 @@ Page({
 
   editTask(e) {
     const t = e.currentTarget.dataset.task
-    if (!this.data.isAdmin || !t) return
+    if (t && !['timer','count'].includes(t.goal_type)) return wx.showToast({title:'此任务已停用',icon:'none'})
+    if (!this.data.isAdmin || !t || !['timer','count'].includes(t.goal_type)) return
     wx.navigateTo({
       url: '/pages/task/index?edit=1' +
         '&task_id=' + t.task_id +
@@ -152,6 +154,7 @@ Page({
 
   tapTask(e) {
     const t = e.currentTarget.dataset.task
+    if (t && !['timer','count'].includes(t.goal_type)) return wx.showToast({title:'此任务已停用',icon:'none'})
     if (t.today_checked) {
       wx.showToast({ title: '今日已打卡', icon: 'none' })
       return

@@ -6,7 +6,6 @@ const TEMPLATES = [
   { name: '跳绳', goal_type: 'count', goal_value: 100 },
   { name: '练琴', goal_type: 'timer', goal_value: 30 },
   { name: '英语', goal_type: 'timer', goal_value: 20 },
-  { name: '拍照记录', goal_type: 'photo', goal_value: 0 },
   { name: '自定义', goal_type: 'timer', goal_value: 0 }
 ]
 
@@ -20,9 +19,6 @@ const GOAL_PRESETS = {
     { label: '50 个', value: 50 },
     { label: '100 个', value: 100 },
     { label: '自定义', value: 0, custom: true }
-  ],
-  photo: [
-    { label: '拍照', value: 0 }
   ]
 }
 
@@ -35,7 +31,7 @@ const FREQS = [
 const ROLE_LABEL = { admin: '管理员', parent: '家长', grandparent: '祖辈', child: '孩子' }
 
 function withGoalLabel(t) {
-  if (t.goal_type === 'photo') return Object.assign({}, t, { goalLabel: '拍照' })
+  if (!['timer','count'].includes(t.goal_type)) return Object.assign({}, t, { goalLabel: '已停用' })
   const unit = t.goal_type === 'count' ? '个' : '分钟'
   return Object.assign({}, t, { goalLabel: t.goal_value + ' ' + unit })
 }
@@ -84,7 +80,8 @@ Page({
     editMode: false,
     editTaskId: '',
     editTask: null,
-    submitting: false
+    submitting: false,
+    editBlocked: false, editLoading:false, editLoadError:false
   },
 
   onLoad(options = {}) {
@@ -105,18 +102,19 @@ Page({
       owner_member_id: parseInt(options.owner_member_id, 10) || 0,
       remind_time: decodeQueryText(options.remind_time, '')
     } : null
-    this.setData({ batchMode: !editMode && options.batch === '1', editMode, editTaskId: editTask ? editTask.task_id : '', editTask })
-    this.loadMembers()
+    this.setData({editLoading:editMode, batchMode: !editMode && options.batch === '1', editMode, editTaskId: editTask ? editTask.task_id : '', editTask })
+    return this.loadMembers()
   },
 
   loadMembers() {
+    if (this.data.editMode) this.setData({editLoading:true, editLoadError:false})
     // 先拉家庭列表定位当前家庭（对齐家庭页 refresh），避免依赖可能为空的 globalData.familyId 导致成员列表不加载。
-    app.ensureLogin()
+    return app.ensureLogin()
       .then(() => app.request('/v1/families'))
       .then((families) => {
         const list = families || []
         if (list.length === 0) {
-          this.setData({ children: [], owners: [], ownerIndex: 0 })
+          this.setData({ children: [], owners: [], ownerIndex: 0, editLoading:false, editBlocked:this.data.editMode })
           return
         }
         const cur = list.find((f) => f.family_id === app.globalData.familyId) || list[0]
@@ -124,6 +122,20 @@ Page({
         return app.request(`/v1/families/${cur.family_id}/members`)
       })
       .then((members) => {
+        if (!members) return null
+        if (!this.data.editMode) return members
+        return app.request('/v1/tasks').then((tasks) => {
+          const actual = (tasks || []).find((t) => String(t.task_id) === String(this.data.editTaskId))
+          if (!actual || !['timer','count'].includes(actual.goal_type)) {
+            this.setData({editBlocked:true, editTask:null, editLoading:false})
+            return null
+          }
+          this.setData({editTask:actual,editLoading:false})
+          return members
+        })
+      })
+      .then((members) => {
+        if (!members) return
         const children = []
         const owners = []
         const myId = app.globalData.user && app.globalData.user.user_id
@@ -150,11 +162,13 @@ Page({
         this.setData(next)
       })
       .catch((e) => {
+        if (this.data.editMode) this.setData({editLoading:false,editLoadError:true})
         if (e.code !== 4001) wx.showToast({ title: e.message || '加载成员失败', icon: 'none' })
       })
   },
 
   buildEditState(task, children, owners) {
+    if (!task || !['timer','count'].includes(task.goal_type)) return {editBlocked:true}
     const templateIndex = this.data.templates.findIndex((t) => t.name === task.name && t.goal_type === task.goal_type)
     const useTemplate = templateIndex >= 0
     const goalOptions = GOAL_PRESETS[task.goal_type] || GOAL_PRESETS.timer
@@ -171,7 +185,7 @@ Page({
       customName: useTemplate ? '' : task.name,
       customGoal: goalIndex >= 0 ? '' : String(task.goal_value || ''),
       weeklyTarget: task.freq === 'weekly' ? String(task.weekly_target || '') : '',
-      goalUnit: task.goal_type === 'photo' ? '张' : (task.goal_type === 'count' ? '个' : '分钟')
+      goalUnit: task.goal_type === 'count' ? '个' : '分钟'
     }
   },
 
@@ -183,7 +197,7 @@ Page({
       templateIndex: i,
       goalOptions: GOAL_PRESETS[goalType] || GOAL_PRESETS.timer,
       goalIndex: 0,
-      goalUnit: goalType === 'photo' ? '张' : (goalType === 'count' ? '个' : '分钟')
+      goalUnit: goalType === 'count' ? '个' : '分钟'
     })
   },
 
@@ -201,6 +215,7 @@ Page({
   },
 
   submit() {
+    if (this.data.editBlocked || (this.data.editMode && (this.data.editLoading || this.data.editLoadError || !this.data.editTask))) return wx.showToast({title:'任务不可编辑，请重试或归档',icon:'none'})
     if (this.data.submitting) return
     const t = this.data.templates[this.data.templateIndex]
     const child = this.data.children[this.data.childIndex]
@@ -212,8 +227,8 @@ Page({
     if (!name) return wx.showToast({ title: '请输入任务名', icon: 'none' })
     if (!child) return wx.showToast({ title: '请先到「家庭」页添加孩子', icon: 'none' })
     if (!owner) return wx.showToast({ title: '请选择责任人', icon: 'none' })
-    const goalValue = goalType === 'photo' ? 0 : (goal.custom ? parseInt(this.data.customGoal, 10) : goal.value)
-    if (goalType !== 'photo' && (!goalValue || goalValue <= 0)) return wx.showToast({ title: '请输入目标量', icon: 'none' })
+    const goalValue = goal.custom ? parseInt(this.data.customGoal, 10) : goal.value
+    if (!goalValue || goalValue <= 0) return wx.showToast({ title: '请输入目标量', icon: 'none' })
 
     const freq = this.data.freqs[this.data.freqIndex].value
     let weeklyTarget = 0
@@ -249,6 +264,7 @@ Page({
   },
 
   submitBatch() {
+    if (this.data.editBlocked || (this.data.editMode && (this.data.editLoading || this.data.editLoadError || !this.data.editTask))) return wx.showToast({title:'任务不可编辑，请重试或归档',icon:'none'})
     if (this.data.submitting) return
     const child = this.data.children[this.data.childIndex]
     const owner = this.data.owners[this.data.ownerIndex]

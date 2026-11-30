@@ -4,7 +4,10 @@
     <text class="title">{{title}}</text>
   </view>
 
-  <view class="body">
+  <view class="body" wx:if="{{loading}}"><view class="empty">正在加载任务…</view></view>
+  <view class="body" wx:elif="{{loadError}}"><view class="empty">任务加载失败，请重试</view><button class="btn" bindtap="refresh">重试</button></view>
+  <view class="body" wx:elif="{{unavailable}}"><view class="empty">任务不可用</view></view>
+  <view class="body" wx:else>
     <view class="card">
       <view class="rowline"><text>孩子</text><text class="v">{{childName || '—'}}</text></view>
       <view class="rowline"><text>目标</text><text class="v">{{freqLabel}} · {{goalLabel}}</text></view>
@@ -12,16 +15,19 @@
       <view class="rowline"><text>提醒</text><text class="v">{{remindLabel}}</text></view>
     </view>
 
-    <block wx:if="{{canManage}}">
+    <block wx:if="{{canManage && !legacy && !loading && !loadError && !unavailable}}">
       <view class="row">
         <button class="btn row-btn" bindtap="editTask">编辑任务</button>
         <button class="btn ghost row-btn" bindtap="pauseTask">暂停提醒</button>
       </view>
+    </block>
+    <block wx:if="{{canManage}}">
       <button class="btn danger" bindtap="archiveTask">归档任务</button>
-      <view class="note">归档后不再出现在今日打卡和提醒中；历史打卡保留在周报和时间线里。</view>
+      <view class="note">归档后不再出现在今日打卡和提醒中；历史打卡记录保留。</view>
     </block>
 
-    <view class="group-label">最近打卡记录</view>
+    <view class="note" wx:if="{{legacy}}">此任务已停用，不再提供打卡和提醒；仅可归档后另建数字任务。</view>
+    <block wx:if="{{!legacy}}"><view class="group-label">最近打卡记录</view>
     <view wx:if="{{loading}}" class="empty">加载中…</view>
     <view wx:elif="{{checkins.length === 0}}" class="empty">暂无打卡记录</view>
     <view wx:else class="card">
@@ -33,6 +39,6 @@
         <text wx:if="{{item.canDelete}}" class="link-action danger" bindtap="deleteCheckin" data-id="{{item.checkin_id}}">删除</text>
       </view>
     </view>
-    <view class="muted">错打卡先删除后重新打卡；删除会影响连续天数、周报和成长时间线统计。</view>
+    <view class="muted">错打卡先删除后重新打卡；删除会影响连续天数和打卡统计。</view></block>
   </view>
 </view>

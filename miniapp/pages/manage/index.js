@@ -4,13 +4,13 @@ const { hhmm } = require('../../utils/date')
 const { repeatLabel: scheduleRepeatLabel } = require('../../utils/nav')
 
 const TYPE_EMOJI = { course: '📚', pickup: '🚗', activity: '🎈', reminder: '⏰' }
-const TASK_EMOJI = { timer: '⏱', count: '🔢', photo: '📷' }
+const TASK_EMOJI = { timer: '⏱', count: '🔢' }
 const FREQ_LABEL = { daily: '每天', weekdays: '工作日', custom: '自定义' }
 
 function goalSuffix(t) {
   if (t.goal_type === 'timer') return t.goal_value + ' 分钟'
   if (t.goal_type === 'count') return t.goal_value + ' 个'
-  if (t.goal_type === 'photo') return '拍照'
+  if (!['timer','count'].includes(t.goal_type)) return '已停用'
   return ''
 }
 
@@ -68,7 +68,7 @@ Page({
             id: 't' + t.task_id,
             isTask: true,
             task: t,
-            title: (TASK_EMOJI[t.goal_type] || '📷') + ' ' + t.name + ' · ' + (FREQ_LABEL[t.freq] || t.freq) + ' ' + goalSuffix(t),
+            title: !['timer','count'].includes(t.goal_type) ? '旧版任务，已停用' : (TASK_EMOJI[t.goal_type] || '✅') + ' ' + t.name + ' · ' + (FREQ_LABEL[t.freq] || t.freq) + ' ' + goalSuffix(t),
             meta: '责任：' + (nameMap[t.owner_member_id] || '—') + ' · 连续 ' + (t.streak_days || 0) + ' 天'
           })
         })

@@ -2,10 +2,7 @@ package task
 
 import (
 	"context"
-	"io"
-	"mime"
 	"net/http"
-	"path/filepath"
 	"strconv"
 	"time"
 
@@ -151,51 +148,8 @@ func (h *Handler) SubmitPhotoCheckin(ctx context.Context, c *app.RequestContext)
 		httpx.Fail(c, ErrBadParam)
 		return
 	}
-	fh, err := c.FormFile("file")
-	if err != nil {
-		httpx.Fail(c, ErrBadGoal)
-		return
-	}
-	if fh.Size <= 0 || fh.Size > MaxPhotoBytes {
-		httpx.Fail(c, ErrBadGoal)
-		return
-	}
-	f, err := fh.Open()
-	if err != nil {
-		httpx.Fail(c, ErrBadGoal)
-		return
-	}
-	defer f.Close()
-	data, err := io.ReadAll(io.LimitReader(f, MaxPhotoBytes+1))
-	if err != nil || len(data) > MaxPhotoBytes {
-		httpx.Fail(c, ErrBadGoal)
-		return
-	}
-	submitMemberID := uint64(0)
-	if v := string(c.FormValue("submit_member_id")); v != "" {
-		if submitMemberID, err = strconv.ParseUint(v, 10, 64); err != nil {
-			httpx.Fail(c, ErrBadParam)
-			return
-		}
-	}
-	contentType := fh.Header.Get("Content-Type")
-	if contentType == "" || contentType == "application/octet-stream" {
-		contentType = mime.TypeByExtension(filepath.Ext(fh.Filename))
-	}
-	if contentType == "" || contentType == "application/octet-stream" {
-		contentType = "image/jpeg"
-	}
-	res, err := h.svc.SubmitPhotoCheckin(ctx, auth.UserID(ctx), fid, tid, &PhotoInput{
-		Data:           data,
-		ContentType:    contentType,
-		SubmitMemberID: submitMemberID,
-		IdempotencyKey: string(c.GetHeader("Idempotency-Key")),
-	})
-	if err != nil {
-		httpx.Fail(c, err)
-		return
-	}
-	httpx.OK(c, res)
+	_, err = h.svc.SubmitPhotoCheckin(ctx, auth.UserID(ctx), fid, tid, nil)
+	httpx.Fail(c, err)
 }
 
 func (h *Handler) ListCheckins(ctx context.Context, c *app.RequestContext) {

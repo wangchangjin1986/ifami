@@ -552,45 +552,6 @@ test('打卡删除只给管理员或稳定 submit_member_id 对应本人', async
   assert.equal(page.canDeleteCheckin(page.data.checkins[1]), false)
 })
 
-test('timeline实际页面仅允许管理员或稳定原提交者纠错且缺元数据失败关闭', async () => {
-  let deleteRequests = 0
-  const app = baseApp({
-    globalData: { token: 't', user: { user_id: 7 }, memberships: [], familyId: 1, role: 'parent', isAdmin: false },
-    refreshMe: () => Promise.resolve(),
-    request: (url, options = {}) => {
-      if (url.includes('/members')) return Promise.resolve([
-        { member_id: 11, type: 'virtual', name: '乐乐' },
-        { member_id: 22, type: 'real', user_id: 7, relation_label: '妈妈' },
-        { member_id: 23, type: 'real', user_id: 8, relation_label: '爸爸' }
-      ])
-      if (url === '/v1/tasks') return Promise.resolve([{ task_id: 1, name: '阅读', goal_type: 'timer', goal_value: 20 }])
-      if (url.includes('/schedules/instances')) return Promise.resolve([])
-      if (url.startsWith('/v1/checkins?')) return Promise.resolve([
-        { checkin_id: 1, task_id: 1, child_member_id: 11, submit_member_id: 22, created_at: '2026-11-20T08:00:00Z' },
-        { checkin_id: 2, task_id: 1, child_member_id: 11, submit_member_id: 23, created_at: '2026-11-20T09:00:00Z' },
-        { checkin_id: 3, task_id: 1, child_member_id: 11, created_at: '2026-11-20T10:00:00Z' }
-      ])
-      if (url.startsWith('/v1/checkins/')) { deleteRequests++; return Promise.resolve() }
-      return Promise.resolve([])
-    }
-  })
-  const loaded = loadPage('pages/timeline/index', app)
-  await loaded.page.loadTimeline()
-  const byID = Object.fromEntries(loaded.page.data.entries.filter((x) => x.kind === 'checkin').map((x) => [x.checkinId, x]))
-  assert.equal(byID[1].canDelete, true)
-  assert.equal(byID[2].canDelete, false)
-  assert.equal(byID[3].canDelete, false)
-  loaded.page.refresh = () => Promise.resolve()
-  loaded.page.deleteCheckin({ currentTarget: { dataset: { id: 2 } } })
-  loaded.page.deleteCheckin({ currentTarget: { dataset: { id: 3 } } })
-  assert.equal(deleteRequests, 0)
-  loaded.page.deleteCheckin({ currentTarget: { dataset: { id: 1 } } })
-  await settle()
-  assert.equal(deleteRequests, 1)
-  const markup = fs.readFileSync(path.join(ROOT, 'pages/timeline/index.wxml'), 'utf8')
-  assert.match(markup, /item\.canDelete/)
-})
-
 test('照护人今日只请求当前家庭，空态文案固定为本人分工', async () => {
   const requestedFamilyIds = []
   const app = baseApp({
@@ -773,6 +734,86 @@ for (const outcome of ['success', 'failure']) {
     } finally { global.wx = originalWx }
   })
 }
+
+
+test('纯工具发布包移出时间线周报及分享，保留16页', () => {
+  const appJSON = JSON.parse(fs.readFileSync(path.join(ROOT, 'app.json'), 'utf8'))
+  assert.equal(appJSON.pages.length, 16)
+  for (const name of ['timeline', 'report']) {
+    assert.equal(appJSON.pages.includes(`pages/${name}/index`), false)
+    assert.equal(fs.existsSync(path.join(ROOT, `pages/${name}`)), false)
+  }
+  const flow = fs.readFileSync(path.join(ROOT, 'pages/daka-flow/index.js'), 'utf8')
+  assert.doesNotMatch(flow, /chooseMedia|uploadFile|submitPhoto|photoPath/)
+})
+
+test('旧任务以服务端类型判停用，伪造URL数字类型也不能打卡', async () => {
+  let posts = 0
+  const app = baseApp({ globalData: { familyId: 100, user: {user_id:7}, isAdmin:true }, request: (url, options={}) => {
+    if (options.method === 'POST') posts++
+    return Promise.resolve(url === '/v1/tasks' ? [{task_id:5,goal_type:'photo',name:'旧任务',child_member_id:10}] : [])
+  } })
+  const {page} = loadPage('pages/daka-flow/index', app)
+  await page.onLoad({task_id:5,goal_type:'count',name:'伪造'})
+  assert.equal(page.data.unavailable, true)
+  assert.equal(page.data.methods.length, 0)
+  page.submit();page.submitPayload({count:1})
+  assert.equal(posts, 0)
+})
+
+test('数字打卡请求失败后同样内容复用幂等键，成功后再记生成新键', async () => {
+  const keys=[];let fail=true
+  const app = baseApp({ globalData:{familyId:100,user:{user_id:7}}, request:(url, options={}) => {
+    if(options.method==='POST'){keys.push(options.header['Idempotency-Key']);if(fail){fail=false;return Promise.reject(new Error('lost reply'))};return Promise.resolve({streak_days:3})}
+    return Promise.resolve(url==='/v1/tasks'?[{task_id:5,goal_type:'count',goal_value:10,name:'跳绳',child_member_id:10}]:[{type:'virtual',member_id:10,name:'孩子'}])
+  }})
+  const {page}=loadPage('pages/daka-flow/index',app)
+  await page.onLoad({task_id:5});page.data.amount='10'
+  await page.submit();await page.submit()
+  assert.equal(keys[0],keys[1]);assert.equal(page.data.done,true)
+  page.more();page.data.amount='10';await page.submit()
+  assert.notEqual(keys[1],keys[2])
+})
+
+test('旧任务详情只可归档，重新打开数字任务恢复编辑与记录', async () => {
+  let goal='photo';let writes=0
+  const app=baseApp({globalData:{familyId:100,user:{user_id:7},isAdmin:true}, request:(url,options={})=>{
+    if(options.method){writes++;return Promise.resolve()}
+    if(url==='/v1/tasks')return Promise.resolve([{task_id:5,goal_type:goal,goal_value:20,name:'阅读',owner_member_id:7,child_member_id:10}])
+    if(url.includes('members'))return Promise.resolve([{member_id:7,user_id:7,role:'parent',is_admin:true}])
+    return Promise.resolve([])
+  }})
+  const {page}=loadPage('pages/task-detail/index',app)
+  await page.onLoad({task_id:5,goal_type:'timer'})
+  assert.equal(page.data.legacy,true);page.editTask();page.pauseTask();assert.equal(writes,0)
+  page.archiveTask();await settle();assert.equal(writes,1)
+  goal='timer';await page.refresh();assert.equal(page.data.legacy,false);assert.equal(page.data.canManage,true)
+})
+
+test('任务编辑表单读取实际源类型并拒绝旧任务所有提交', async () => {
+  let writes=0
+  const app=baseApp({globalData:{familyId:100,user:{user_id:7},isAdmin:true}, request:(url,options={})=>{
+    if(options.method){writes++;return Promise.resolve()}
+    if(url==='/v1/families')return Promise.resolve([{family_id:100}])
+    if(url==='/v1/tasks')return Promise.resolve([{task_id:5,goal_type:'photo'}])
+    return Promise.resolve([])
+  }})
+  const {page}=loadPage('pages/task/index',app)
+  await page.onLoad({edit:'1',task_id:5,goal_type:'timer'})
+  assert.equal(page.data.editBlocked,true);page.submit();page.submitBatch();assert.equal(writes,0)
+})
+
+test('管理员管理列表保留旧任务归档入口，今日列表不提供旧任务', async () => {
+  const task={task_id:5,name:'旧任务',goal_type:'photo',child_member_id:10}
+  const app=baseApp({globalData:{familyId:100,user:{user_id:7},isAdmin:true},request:(url)=>Promise.resolve(url==='/v1/tasks'?[task]:url==='/v1/families'?[{family_id:100}]:url.includes('members')?[{member_id:10,type:'virtual',name:'孩子'}]:[])})
+  const manage=loadPage('pages/manage/index',app).page
+  manage.refresh ? await manage.refresh() : await manage.onLoad()
+  for(let i=0;i<8;i++)await settle()
+  const all=(manage.data.groups||[]).flatMap(g=>g.items||[])
+  assert.ok(all.some(x=>x.title==='旧版任务，已停用'))
+  const daka=loadPage('pages/daka/index',app).page
+  await daka.loadTasks();assert.equal(daka.data.groups.length,0)
+})
 
 ;(async () => {
   let passed = 0

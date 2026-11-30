@@ -55,10 +55,8 @@
 
       <view class="row">
         <button wx:if="{{isAdmin}}" class="btn ghost row-btn" bindtap="goManage">全部安排</button>
-        <button class="btn ghost row-btn" bindtap="goReport">家庭周报</button>
       </view>
       <view class="row">
-        <button class="btn ghost row-btn" bindtap="goTimeline">成长时间线</button>
         <button class="btn ghost row-btn" bindtap="goSettings">设置</button>
       </view>
 

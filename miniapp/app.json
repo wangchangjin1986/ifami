@@ -12,8 +12,6 @@
     "pages/import/index",
     "pages/import-confirm/index",
     "pages/import-edit/index",
-    "pages/timeline/index",
-    "pages/report/index",
     "pages/settings/index",
     "pages/daka-flow/index",
     "pages/invite/index",
@@ -30,14 +28,28 @@
     "color": "#7C7367",
     "selectedColor": "#C75B33",
     "list": [
-      { "pagePath": "pages/today/index", "text": "今日" },
-      { "pagePath": "pages/week/index", "text": "日历" },
-      { "pagePath": "pages/daka/index", "text": "打卡" },
-      { "pagePath": "pages/family/index", "text": "家庭" }
+      {
+        "pagePath": "pages/today/index",
+        "text": "今日"
+      },
+      {
+        "pagePath": "pages/week/index",
+        "text": "日历"
+      },
+      {
+        "pagePath": "pages/daka/index",
+        "text": "打卡"
+      },
+      {
+        "pagePath": "pages/family/index",
+        "text": "家庭"
+      }
     ]
   },
   "sitemapLocation": "sitemap.json",
   "permission": {
-    "scope.userLocation": { "desc": "用于填写课程地点" }
+    "scope.userLocation": {
+      "desc": "用于填写课程地点"
+    }
   }
 }

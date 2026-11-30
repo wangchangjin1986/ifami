@@ -1,230 +1,103 @@
-// 打卡提交：为谁打卡 + 打卡方式 + 完成态，对齐 prototype scr-daka-flow / scr-daka-done。
+// Numeric checkin flow. Task identity and type come from authorized server data.
 const app = getApp()
-
-const METHODS = [
-  { key: 'photo', label: '📷 拍照' },
-  { key: 'timer', label: '⏱ 计时' },
-  { key: 'count', label: '🔢 计数' }
-]
-
-function genKey() {
-  return Date.now() + '-' + Math.random().toString(36).slice(2)
-}
-
-function decodeQueryText(v, fallback = '') {
-  let s = v || fallback
-  for (let i = 0; i < 2; i++) {
-    if (!/%[0-9a-fA-F]{2}/.test(s)) break
-    try {
-      const decoded = decodeURIComponent(s)
-      if (decoded === s) break
-      s = decoded
-    } catch (e) {
-      break
-    }
-  }
-  return s
-}
-
+const METHODS = [{ key: 'timer', label: '⏱ 计时' }, { key: 'count', label: '🔢 计数' }]
+const numeric = (task) => task && ['timer', 'count'].includes(task.goal_type)
+const genKey = () => Date.now() + '-' + Math.random().toString(36).slice(2)
 Page({
   data: {
-    taskId: '',
-    taskName: '',
-    title: '',
-    children: [],
-    childIndex: 0,
-    childName: '',
-    childMemberId: 0,
-    goalType: 'timer',
-    goalValue: 0,
-    goalUnit: '分钟',
-    methods: METHODS,
-    methodIndex: 1,
-    amount: '',
-    photoPath: '',
-    submitting: false,
-    done: false,
-    streakDays: 0
+    taskId: '', taskName: '', title: '打卡', children: [], childIndex: 0,
+    childName: '', childMemberId: 0, goalType: '', goalValue: 0, goalUnit: '',
+    methods: [], methodIndex: 0, amount: '', submitting: false, done: false,
+    streakDays: 0, loading: true, loadError: false, unavailable: false
   },
-
-  onLoad(options) {
-    const goalType = options.goal_type || 'timer'
-    const goalValue = parseInt(options.goal_value, 10) || 0
-    const key = goalType === 'photo' ? 'photo' : (goalType === 'count' ? 'count' : 'timer')
-    const methods = METHODS.filter((m) => m.key === key)
-    this.setData({
-      taskId: options.task_id || '',
-      taskName: decodeQueryText(options.name, ''),
-      title: decodeQueryText(options.title, '打卡'),
-      childName: decodeQueryText(options.child, '孩子'),
-      childMemberId: parseInt(options.child_member_id, 10) || 0,
-      goalType,
-      goalValue,
-      goalUnit: goalType === 'photo' ? '张' : (goalType === 'count' ? '个' : '分钟'),
-      methods,
-      methodIndex: 0
-    })
-    this.loadChildrenAndTasks()
+  onLoad(options = {}) {
+    this.setData({ taskId: options.task_id || '' })
+    return this.loadChildrenAndTasks()
   },
-
   loadChildrenAndTasks() {
     const fid = app.globalData.familyId
-    if (!fid) return Promise.resolve()
-    return Promise.all([
-      app.request(`/v1/families/${fid}/members`),
-      app.request('/v1/tasks')
-    ]).then(([members, tasks]) => {
-      const children = (members || [])
-        .filter((m) => m.type === 'virtual')
-        .map((m) => ({ member_id: m.member_id, name: m.name || m.relation_label || ('孩子' + m.member_id) }))
-      const childIndex = Math.max(0, children.findIndex((c) => String(c.member_id) === String(this.data.childMemberId)))
-      this._tasks = tasks || []
-      this.setData({ children, childIndex })
-    }).catch((e) => {
-      if (e.code !== 4001) wx.showToast({ title: e.message || '加载孩子失败', icon: 'none' })
-    })
+    if (!fid || !this.data.taskId) {
+      this.setData({ loading: false, unavailable: true })
+      return Promise.resolve()
+    }
+    this.setData({ loading: true, loadError: false })
+    return Promise.all([app.request(`/v1/families/${fid}/members`), app.request('/v1/tasks')])
+      .then(([members, tasks]) => {
+        this._tasks = (tasks || []).filter(numeric)
+        const task = (tasks || []).find((t) => String(t.task_id) === String(this.data.taskId))
+        if (!numeric(task)) {
+          this.setData({ loading: false, unavailable: true, methods: [], title: '任务不可用' })
+          return
+        }
+        const children = (members || []).filter((m) => m.type === 'virtual')
+          .map((m) => ({ member_id: m.member_id, name: m.name || m.relation_label || '孩子' }))
+        const childIndex = Math.max(0, children.findIndex((c) => String(c.member_id) === String(task.child_member_id)))
+        this.setData({ children, childIndex, loading: false, unavailable: false })
+        this.applyTask(task, children.find((c) => String(c.member_id) === String(task.child_member_id)))
+      })
+      .catch((e) => {
+        this.setData({ loading: false, loadError: true })
+        if (e.code !== 4001) wx.showToast({ title: e.message || '任务加载失败', icon: 'none' })
+      })
   },
-
+  applyTask(task, child) {
+    this.setData({ taskId: task.task_id, taskName: task.name,
+      title: task.name + ' ' + task.goal_value + (task.goal_type === 'count' ? ' 个' : ' 分钟'),
+      childMemberId: task.child_member_id, childName: child && child.name || '孩子',
+      goalType: task.goal_type, goalValue: task.goal_value,
+      goalUnit: task.goal_type === 'count' ? '个' : '分钟',
+      methods: METHODS.filter((m) => m.key === task.goal_type), methodIndex: 0, amount: '' })
+  },
   selectMethod(e) {
-    if (this.data.submitting) return
+    if (this.data.submitting || this.data.unavailable || this.data.loading) return
     const i = Number(e.currentTarget.dataset.i)
-    const key = this.data.methods[i].key
-    this.setData({ methodIndex: i, goalUnit: key === 'photo' ? '张' : (key === 'count' ? '个' : '分钟') })
+    const method = this.data.methods[i]
+    if (method) this.setData({ methodIndex: i, goalUnit: method.key === 'count' ? '个' : '分钟' })
   },
-
   selectChild(e) {
-    if (this.data.submitting) return
+    if (this.data.submitting || this.data.unavailable || this.data.loading) return
     const idx = Number(e.currentTarget.dataset.i)
     const child = this.data.children[idx]
     if (!child) return
-    const tasks = this._tasks || []
-    const next = tasks.find((t) => String(t.child_member_id) === String(child.member_id) && t.name === this.data.taskName)
-    if (!next) {
-      wx.showToast({ title: child.name + ' 暂无同名任务', icon: 'none' })
-      return
-    }
-    const key = next.goal_type === 'photo' ? 'photo' : (next.goal_type === 'count' ? 'count' : 'timer')
-    this.setData({
-      childIndex: idx,
-      childMemberId: child.member_id,
-      childName: child.name,
-      taskId: next.task_id,
-      taskName: next.name,
-      title: next.name + (next.goal_type === 'photo' ? ' 拍照' : next.goal_type === 'count' ? ' ' + next.goal_value + ' 个' : ' ' + next.goal_value + ' 分钟'),
-      goalType: next.goal_type,
-      goalValue: next.goal_value || 0,
-      goalUnit: next.goal_type === 'photo' ? '张' : (next.goal_type === 'count' ? '个' : '分钟'),
-      methods: METHODS.filter((m) => m.key === key),
-      methodIndex: 0,
-      amount: '',
-      photoPath: ''
-    })
+    const task = (this._tasks || []).find((t) => String(t.child_member_id) === String(child.member_id) && t.name === this.data.taskName)
+    if (!task) return wx.showToast({ title: child.name + ' 暂无同名数字任务', icon: 'none' })
+    this.setData({ childIndex: idx })
+    this.applyTask(task, child)
   },
-
-
   submit() {
-    if (this.data.submitting) return
-    const m = this.data.methods[this.data.methodIndex]
-    if (m.key === 'photo') {
-      this.submitPhoto()
-      return
-    }
+    if (this.data.submitting || this.data.loading || this.data.loadError || this.data.unavailable) return
+    const method = this.data.methods[this.data.methodIndex]
+    if (!method) return
     const n = parseInt(this.data.amount, 10)
     if (!n || n <= 0) return wx.showToast({ title: '请输入本次' + this.data.goalUnit + '数', icon: 'none' })
-
-    const payload = m.key === 'count' ? { count: n } : { seconds: n * 60 }
-    this.submitPayload(payload)
+    return this.submitPayload(method.key === 'count' ? { count: n } : { seconds: n * 60 })
   },
-
-  submitPhoto() {
-    wx.chooseMedia({
-      count: 1,
-      mediaType: ['image'],
-      sourceType: ['album', 'camera'],
-      success: (res) => {
-        const file = (res.tempFiles || [])[0]
-        const path = file && file.tempFilePath
-        if (!path) return wx.showToast({ title: '未选择照片', icon: 'none' })
-        this.setData({ photoPath: path })
-        this.uploadPhoto(path)
-      },
-      fail: () => wx.showToast({ title: '已取消拍照', icon: 'none' })
-    })
-  },
-
-  uploadPhoto(filePath) {
-    this.setData({ submitting: true })
-    wx.showLoading({ title: '保存中…', mask: true })
-    wx.uploadFile({
-      url: app.globalData.apiBase + `/v1/tasks/${this.data.taskId}/checkins/photo`,
-      filePath,
-      name: 'file',
-      formData: { submit_member_id: '0' },
-      header: {
-        Authorization: 'Bearer ' + app.globalData.token,
-        'X-Family-Id': String(app.globalData.familyId),
-        'Idempotency-Key': genKey()
-      },
-      success: (res) => {
-        let body = {}
-        try { body = JSON.parse(res.data) } catch (e) { /* 非 JSON 响应按失败处理 */ }
-        if (res.statusCode === 200 && body.code === 0) {
-          const r = body.data || {}
-          wx.hideLoading()
-          this.syncPreviousPage()
-          this.setData({ submitting: false, done: true, streakDays: r.streak_days || 0 })
-          wx.showToast({ title: '已保存', icon: 'success' })
-          return
-        }
-        wx.hideLoading()
-        this.setData({ submitting: false })
-        if (body.code === 4001) { app.logout(); wx.navigateBack() }
-        else wx.showToast({ title: body.message || '提交失败', icon: 'none' })
-      },
-      fail: () => {
-        wx.hideLoading()
-        this.setData({ submitting: false })
-        wx.showToast({ title: '网络异常，上传失败', icon: 'none' })
-      }
-    })
-  },
-
-  submitPayload(payload, mediaTosKey = '') {
-    this.setData({ submitting: true })
-    wx.showLoading({ title: '保存中…', mask: true })
-    app.request(`/v1/tasks/${this.data.taskId}/checkins`, {
-      method: 'POST',
-      data: { payload, media_tos_key: mediaTosKey, submit_member_id: 0 },
-      header: { 'Idempotency-Key': genKey() }
-    })
-      .then((r) => {
-        wx.hideLoading()
-        this.syncPreviousPage()
-        this.setData({ submitting: false, done: true, streakDays: r.streak_days || 0 })
-        wx.showToast({ title: '已保存', icon: 'success' })
-      })
-      .catch((e) => {
-        wx.hideLoading()
-        this.setData({ submitting: false })
-        if (e.code === 4001) { app.logout(); wx.navigateBack() }
-        else wx.showToast({ title: e.message || '提交失败', icon: 'none' })
-      })
-  },
-
-  // 提交成功后先把上一页任务置为“已完成”，返回时不再等待一次完整刷新，降低体感耗时。
-  syncPreviousPage() {
-    const pages = getCurrentPages()
-    const prev = pages[pages.length - 2]
-    if (prev && typeof prev.markTaskChecked === 'function') {
-      prev.markTaskChecked(this.data.taskId)
+  submitPayload(payload) {
+    if (this.data.submitting || this.data.loading || this.data.loadError || this.data.unavailable || !['timer', 'count'].includes(this.data.goalType)) return
+    const signature = JSON.stringify([this.data.taskId, payload])
+    if (!this._pendingKey || signature !== this._pendingSignature) {
+      this._pendingKey = genKey(); this._pendingSignature = signature
     }
+    this.setData({ submitting: true })
+    wx.showLoading({ title: '保存中…', mask: true })
+    return app.request(`/v1/tasks/${this.data.taskId}/checkins`, {
+      method: 'POST', data: { payload, submit_member_id: 0 }, header: { 'Idempotency-Key': this._pendingKey }
+    }).then((r) => {
+      wx.hideLoading(); this._pendingKey = ''
+      this.syncPreviousPage()
+      this.setData({ submitting: false, done: true, streakDays: r.streak_days || 0 })
+      wx.showToast({ title: '已保存', icon: 'success' })
+    }).catch((e) => {
+      wx.hideLoading(); this.setData({ submitting: false })
+      if (e.code === 4001) { app.logout(); wx.navigateBack() }
+      else wx.showToast({ title: e.message || '提交失败', icon: 'none' })
+    })
   },
-
-  // 再打一个：回到填写态（同任务再记一次）
-  more() {
-    this.setData({ done: false, amount: '' })
+  syncPreviousPage() {
+    const pages = getCurrentPages(); const prev = pages[pages.length - 2]
+    if (prev && typeof prev.markTaskChecked === 'function') prev.markTaskChecked(this.data.taskId)
   },
-
+  more() { this.setData({ done: false, amount: '' }) },
   finish() { wx.navigateBack() },
   goBack() { wx.navigateBack() }
 })

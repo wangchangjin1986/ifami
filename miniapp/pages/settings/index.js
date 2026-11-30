@@ -160,7 +160,7 @@ Page({
         }
         wx.showModal({
           title: '已导出孩子数据',
-          content: '已将该孩子的日程、任务和打卡记录整理为 JSON 并复制到剪贴板，可粘贴保存。',
+          content: '已导出当前可访问的日程、有效任务和打卡结构记录并复制到剪贴板；不包含已归档任务或图片文件。',
           showCancel: false,
           confirmText: '知道了'
         })

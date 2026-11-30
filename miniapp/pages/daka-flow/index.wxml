@@ -4,7 +4,10 @@
     <text class="title">{{done ? '打卡' : title}}</text>
   </view>
 
-  <view class="body" wx:if="{{!done}}">
+  <view class="body" wx:if="{{loading}}"><view class="empty">正在加载任务…</view></view>
+  <view class="body" wx:elif="{{loadError}}"><view class="empty">任务加载失败，请重试</view><button class="btn" bindtap="loadChildrenAndTasks">重试</button></view>
+  <view class="body" wx:elif="{{unavailable}}"><view class="empty">此任务已停用或不可用，请联系管理员。</view><button class="btn ghost" bindtap="goBack">返回</button></view>
+  <view class="body" wx:elif="{{!done}}">
     <view class="field">
       <text class="label">为谁打卡？</text>
       <view class="who" wx:if="{{children.length > 0}}">
@@ -29,16 +32,11 @@
       <view class="muted">当前任务需使用 {{methods[methodIndex].label}} 打卡。</view>
     </view>
 
-    <view wx:if="{{methods[methodIndex].key !== 'photo'}}" class="field">
+    <view class="field">
       <text class="label">本次{{goalUnit}}数</text>
       <input class="input" type="number" placeholder="{{goalUnit === '个' ? '本次数量' : '本次分钟数'}}" model:value="{{amount}}" disabled="{{submitting}}" />
     </view>
 
-    <view wx:if="{{methods[methodIndex].key === 'photo'}}" class="field">
-      <text class="label">照片</text>
-      <image wx:if="{{photoPath}}" class="photo-preview" src="{{photoPath}}" mode="aspectFill"></image>
-      <view wx:else class="photo-placeholder">点击完成打卡后选择或拍摄照片</view>
-    </view>
 
     <view class="muted">孩子没有账号，在父母设备上切换身份提交；也可由家长代打。</view>
     <button class="btn {{submitting ? 'loading' : ''}}" bindtap="submit" loading="{{submitting}}" disabled="{{submitting}}">{{submitting ? '保存中…' : '完成打卡'}}</button>

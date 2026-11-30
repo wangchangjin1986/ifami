@@ -429,6 +429,7 @@ func (s *Service) execute(ctx context.Context, j *Job, started time.Time) {
 		logx.Info(ctx, "job_state_changed", "state", j.Status, "duration_ms", j.Stats.DurationMs, "failed_images", failed, "outcome", "persisted")
 	} else {
 		logx.Warn(ctx, "job_final_not_saved")
+		return
 	}
 	// 终态即删原图（ADR-006 修订记录 2026-11-03）。
 	if err := s.images.DeleteJob(j.FamilyID, j.JobID); err != nil {

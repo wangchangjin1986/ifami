@@ -266,10 +266,17 @@ func TestScheduleGenericPayloadRemovesDetailsAndCannotEscalate(t *testing.T) {
 		}
 	}
 }
+
+type allowedTaskScope struct{}
+
+func (allowedTaskScope) TaskNotificationVisibility(context.Context, uint64, uint64, uint64) (bool, error) {
+	return true, nil
+}
+
 func TestTaskNotificationRetainsPayload(t *testing.T) {
 	ch := &fakeChannel{}
 	store := &fakeNotifyStore{}
-	svc := &Service{store: store, id: fakeIdentity{}, channel: ch, schedules: deniedScheduleScope{}}
+	svc := &Service{store: store, id: fakeIdentity{}, channel: ch, schedules: deniedScheduleScope{}, tasks: allowedTaskScope{}}
 	job := &NotifyJob{JobID: 8, Level: LevelMedium, Payload: map[string]any{"type": "task_reminder", "task_id": uint64(7), "title": "阅读"}}
 	if err := svc.processPending(context.Background(), job, testNow); err != nil {
 		t.Fatal(err)
