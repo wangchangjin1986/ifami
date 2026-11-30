@@ -369,7 +369,7 @@ body {
         <div class="who"><button class="on">乐乐</button><button>果果</button></div>
       </div>
       <div class="field"><label>打卡方式</label>
-        <div class="methods"><button data-m="拍照">📷 拍照</button><button data-m="计时">⏱ 计时</button><button data-m="计数">🔢 计数</button></div>
+        <div class="methods"><button data-m="计时">⏱ 计时</button><button data-m="计数">🔢 计数</button></div>
       </div>
       <div class="muted">孩子没有账号，在父母设备上切换身份提交；也可由家长代打。</div>
     </div>
@@ -441,21 +441,24 @@ body {
         <div class="rowline"><span>孩子</span><span class="v">乐乐</span></div>
         <div class="rowline"><span>目标</span><span class="v" id="task-detail-goal">每天 · 20 分钟</span></div>
         <div class="rowline"><span>责任人</span><span class="v">妈妈</span></div>
-        <div class="rowline"><span>提醒</span><span class="v">20:00 未完成提醒</span></div>
+        <div class="rowline"><span>提醒</span><span class="v" id="task-detail-remind">20:00 未完成提醒</span></div>
       </div>
-      <div class="row" style="gap:10px">
+      <div class="note" id="legacy-task-note" hidden>此任务已停用，不再提供打卡和提醒。可归档后新建数字任务；历史记录保留。</div>
+      <div class="row" id="task-detail-actions" style="gap:10px">
         <button class="btn" style="flex:1" id="btn-task-edit">编辑任务</button>
         <button class="btn ghost" style="flex:1" id="btn-task-pause">暂停提醒</button>
       </div>
       <button class="btn danger" id="btn-task-archive">归档任务</button>
-      <div class="note">归档后不再出现在今日打卡和提醒中；历史打卡保留在周报和时间线里。</div>
+      <div class="note">归档后不再出现在今日打卡和提醒中；历史打卡记录保留。</div>
+      <div id="task-records-section">
       <div class="group-label">最近打卡记录</div>
       <div class="card">
         <div class="rowline"><span>今天 20:12 · 妈妈提交</span><span class="v"><button class="link-action danger" data-del-checkin="今天 20:12" data-submit-member="妈妈">删除</button></span></div>
         <div class="rowline"><span>昨天 19:50 · 妈妈提交</span><span class="v"><button class="link-action danger" data-del-checkin="昨天 19:50" data-submit-member="妈妈">删除</button></span></div>
         <div class="rowline"><span>10/24 20:05 · 爸爸提交</span><span class="v"><button class="link-action danger" data-del-checkin="10/24 20:05" data-submit-member="爸爸">删除</button></span></div>
       </div>
-      <div class="muted">错打卡先删除后重新打卡；删除会影响连续天数、周报和成长时间线统计。</div>
+      <div class="muted">错打卡先删除后重新打卡；删除会影响连续天数统计。</div>
+      </div>
     </div>
   </section>
 
@@ -503,7 +506,7 @@ body {
         </div>
       </div>
       <button class="btn" id="btn-imp-start">开始识别（3 张）</button>
-      <div class="note">图片仅用于识别，识别完成后立即删除</div>
+      <div class="note">图片临时用于识别，任务结束后删除，不用于记录或分享</div>
     </div>
   </section>
 
@@ -580,11 +583,11 @@ body {
     </div>
   </section>
 
-  <!-- 拍照导入 ④：单条修改（对照原图） -->
+  <!-- 拍照导入 ④：单条修改（对照识别原文） -->
   <section class="screen" id="scr-draft-edit" hidden>
-    <div class="app-head"><button class="back">‹ 返回</button><h1 id="de-title">思维课</h1><span class="sub">对照原图修改</span></div>
+    <div class="app-head"><button class="back">‹ 返回</button><h1 id="de-title">思维课</h1><span class="sub">对照识别原文修改</span></div>
     <div class="body">
-      <div class="field"><label>原图对应位置</label>
+      <div class="field"><label>识别原文片段</label>
         <div class="crop">… 果果 思维课 线上<br>时间：<mark>周日下午两点或三点</mark>（以老师通知为准）…</div>
       </div>
       <div class="field"><label>事项</label><input id="de-name" value="思维课"></div>
@@ -665,10 +668,6 @@ body {
       <button class="btn" id="btn-invite" data-admin-only>＋ 家人加入码</button>
       <div class="row" style="gap:10px">
         <button class="btn ghost" style="flex:1" id="btn-manage" data-admin-only>全部安排</button>
-        <button class="btn ghost" style="flex:1" id="btn-report">家庭周报</button>
-      </div>
-      <div class="row" style="gap:10px">
-        <button class="btn ghost" style="flex:1" id="btn-timeline">成长时间线</button>
         <button class="btn ghost" style="flex:1" id="btn-settings">设置</button>
       </div>
       <div class="card tappable" id="entry-permission-card">
@@ -762,46 +761,13 @@ body {
       <div class="card tappable" data-event="英语" data-repeat="weekly"><div class="ev-title">🔤 英语 · 每周二/四 19:00</div><div class="ev-meta">线上 · 责任：妈妈</div><div class="inline-actions"><span class="link-action">进详情</span><span class="link-action muted">取消本次</span><span class="link-action danger">删除此后</span></div></div>
       <div class="card tappable" data-open-task-detail="阅读 20 分钟"><div class="ev-title">📖 阅读 · 每天 20 分钟 <span class="chip gray">打卡任务</span></div><div class="ev-meta">责任：妈妈 · 连续 5 天</div><div class="inline-actions"><span class="link-action">编辑</span><span class="link-action muted">暂停提醒</span><span class="link-action danger">归档</span></div></div>
       <div class="card tappable" data-open-task-detail="跳绳 100 个"><div class="ev-title">🤸 跳绳 · 每天 100 个 <span class="chip gray">打卡任务</span></div><div class="ev-meta">责任：爸爸</div><div class="inline-actions"><span class="link-action">编辑</span><span class="link-action muted">暂停提醒</span><span class="link-action danger">归档</span></div></div>
+      <div class="card tappable" data-legacy-task data-open-task-detail="旧版任务"><div class="ev-title">旧版任务 <span class="chip gray">已停用</span></div><div class="ev-meta">不再提供打卡和提醒；历史记录保留。</div><div class="inline-actions"><span class="link-action">查看管理</span><span class="link-action danger">归档</span></div></div>
       <div class="group-label">果果</div>
       <div class="card tappable" data-event="游泳比赛" data-repeat="single"><div class="ev-title">🏊 游泳比赛 · 11月8日 10:00</div><div class="ev-meta">蓝旗游泳 · 责任：爸爸</div><div class="inline-actions"><span class="link-action">进详情</span><span class="link-action danger">删除此日程</span></div></div>
     </div>
   </section>
 
-  <!-- 家庭周报 -->
-  <section class="screen" id="scr-report" hidden>
-    <div class="app-head"><button class="back">‹ 返回</button><h1>家庭周报</h1><span class="sub">10/19 – 10/25</span></div>
-    <div class="body">
-      <div class="kpis">
-        <div class="kpi"><b>86%</b><span>打卡完成率</span></div>
-        <div class="kpi"><b>5/5</b><span>课程出勤</span></div>
-        <div class="kpi"><b>12/12</b><span>接送执行</span></div>
-      </div>
-      <div class="card">
-        <div class="rowline"><span>📖 阅读（乐乐）</span><span class="v">7/7 · 连续 12 天</span></div>
-        <div class="rowline"><span>🤸 跳绳（乐乐）</span><span class="v">5/7</span></div>
-        <div class="rowline"><span>🎹 练琴（乐乐）</span><span class="v">6/7</span></div>
-        <div class="rowline"><span>📚 绘本共读（果果）</span><span class="v">6/7</span></div>
-      </div>
-      <div class="card"><div class="ev-title">🎉 本周里程碑</div><div class="ev-meta">果果游泳课可以独立游 10 米了</div></div>
-      <button class="btn" id="btn-share-report">转发给家人</button>
-      <div class="note">周报只基于家庭内事实记录生成；分享卡不展示排名、PK 或跨家庭对比。</div>
-    </div>
-  </section>
-
-  <!-- 成长时间线 -->
-  <section class="screen" id="scr-timeline" hidden>
-    <div class="app-head"><button class="back">‹ 返回</button><h1>成长时间线</h1></div>
-    <div class="body">
-      <div class="filters" id="tl-filter"><span class="chip on">全部</span><span class="chip">乐乐</span><span class="chip">果果</span></div>
-      <div class="tl"><div class="tl-date">10/26</div><div class="tl-body"><div class="ev-title">📖 阅读打卡 20 分钟</div><div class="ev-meta">乐乐 · 妈妈提交 · 连续 5 天</div><div class="inline-actions"><span class="link-action danger" data-del-checkin="阅读打卡 20 分钟" data-submit-member="妈妈">删除打卡</span></div></div></div>
-      <div class="tl"><div class="tl-date">10/25</div><div class="tl-body"><div class="ev-title">🏊 里程碑：独立游 10 米</div><div class="ev-meta">果果 · 游泳课第 8 节</div></div></div>
-      <div class="tl"><div class="tl-date">10/24</div><div class="tl-body"><div class="ev-title">🎹 钢琴课出勤</div><div class="ev-meta">乐乐 · 奶奶送</div></div></div>
-      <div class="tl"><div class="tl-date">10/23</div><div class="tl-body"><div class="ev-title">📚 绘本共读 15 分钟</div><div class="ev-meta">果果 · 爸爸提交</div><div class="inline-actions"><span class="link-action danger" data-del-checkin="绘本共读 15 分钟" data-submit-member="爸爸">删除打卡</span></div></div></div>
-      <div class="tl"><div class="tl-date">10/22</div><div class="tl-body"><div class="ev-title">🤸 里程碑：跳绳首次连续 100 个</div><div class="ev-meta">乐乐</div></div></div>
-      <div class="tl"><div class="tl-date">10/20</div><div class="tl-body"><div class="ev-title">📷 周末香山出游</div><div class="ev-meta">全家 · 12 张照片</div></div></div>
-      <div class="muted">打卡、里程碑、照片自动沉淀，无需手动整理；源记录删除后会同步从时间线和周报统计中消失。</div>
-    </div>
-  </section>
+  <!-- （已隐藏：家庭周报 scr-report、成长时间线 scr-timeline —— 社交-笔记类，个人主体去笔记化收敛） -->
 
   <!-- 设置 -->
   <section class="screen" id="scr-settings" hidden>
@@ -826,6 +792,7 @@ body {
       <div class="group-label">数据与隐私</div>
       <div class="card">
         <div class="rowline"><span>导出孩子数据</span><span class="v" style="color:var(--accent)">申请导出</span></div>
+        <div class="muted">导出当前可访问的结构记录，不包含已归档任务或图片文件。</div>
         <div class="rowline"><span>删除孩子档案</span><span class="v" style="color:var(--warn)">需管理员确认</span></div>
       </div>
     </div>
@@ -1162,7 +1129,7 @@ body {
       });
     });
   }
-  chipWire('task-tpl'); chipWire('manage-filter'); chipWire('tl-filter');
+  chipWire('task-tpl'); chipWire('manage-filter');
   // 「自定义/每周 N 次」选项展开输入框（模板名 / 目标量 / 频次）
   function customToggle(wireId, inputId, triggerText) {
     var box = document.getElementById(wireId), input = document.getElementById(inputId);
@@ -1175,7 +1142,9 @@ body {
   customToggle('task-goal', 'task-goal-custom', '自定义');
   customToggle('task-freq', 'task-freq-custom', '每周 N 次');
   var taskEditMode = false;
+  var taskDetailLegacy = false;
   function openTaskForm(edit, title) {
+    if (edit && taskDetailLegacy) { toast('此旧版任务只能归档；请另建数字任务'); return false; }
     if (!requireAdminAction(edit ? '编辑打卡任务' : '创建打卡任务')) return false;
     taskEditMode = !!edit;
     document.getElementById('task-form-title').textContent = edit ? '编辑打卡任务' : '创建打卡任务';
@@ -1193,8 +1162,13 @@ body {
   }
   function openTaskDetail(title) {
     if (!requireAdminAction('管理打卡任务')) return false;
+    taskDetailLegacy = title === '旧版任务';
+    document.getElementById('legacy-task-note').hidden = !taskDetailLegacy;
+    document.getElementById('task-detail-actions').hidden = taskDetailLegacy;
+    document.getElementById('task-records-section').hidden = taskDetailLegacy;
+    document.getElementById('task-detail-remind').textContent = taskDetailLegacy ? '已停用' : '20:00 未完成提醒';
     document.getElementById('task-detail-title').textContent = title || '阅读 20 分钟';
-    document.getElementById('task-detail-goal').textContent = (title && title.indexOf('跳绳') >= 0) ? '每天 · 100 个' : '每天 · 20 分钟';
+    document.getElementById('task-detail-goal').textContent = taskDetailLegacy ? '已停用' : ((title && title.indexOf('跳绳') >= 0) ? '每天 · 100 个' : '每天 · 20 分钟');
     nav('scr-task-detail');
     return true;
   }
@@ -1243,7 +1217,7 @@ body {
     });
   });
   document.getElementById('btn-task-edit').addEventListener('click', function () { openTaskForm(true, document.getElementById('task-detail-title').textContent); });
-  document.getElementById('btn-task-pause').addEventListener('click', function () { if (requireAdminAction('暂停任务提醒')) toast('已暂停提醒，任务仍可手动打卡（原型演示）'); });
+  document.getElementById('btn-task-pause').addEventListener('click', function () { if (taskDetailLegacy) return toast('此旧版任务只能归档'); if (requireAdminAction('暂停任务提醒')) toast('已暂停提醒，任务仍可手动打卡（原型演示）'); });
   document.getElementById('btn-task-archive').addEventListener('click', function () { if (requireAdminAction('归档任务')) toast('已归档任务；历史打卡保留（原型演示）'); });
   function canDeleteCheckin(submitMember) {
     return !!submitMember && (isAdmin() || submitMember === currentActorMember);
@@ -1259,7 +1233,7 @@ body {
       toast(submitMember ? '只能删除自己提交的打卡' : '缺少提交人信息，不能删除打卡');
       return false;
     }
-    toast('已删除打卡；连续天数、周报和时间线将重新统计（原型演示）');
+    toast('已删除打卡；连续天数将重新统计（原型演示）');
     return true;
   }
   Array.prototype.forEach.call(document.querySelectorAll('[data-del-checkin]'), function (el) {
@@ -1430,11 +1404,8 @@ body {
   renderJoinRel();
   document.getElementById('btn-join').addEventListener('click', confirmJoin);
   document.getElementById('btn-manage').addEventListener('click', function () { if (requireAdminAction('管理全部安排')) nav('scr-manage'); });
-  document.getElementById('btn-report').addEventListener('click', function () { nav('scr-report'); });
-  document.getElementById('btn-timeline').addEventListener('click', function () { nav('scr-timeline'); });
   document.getElementById('btn-settings').addEventListener('click', function () { nav('scr-settings'); });
   document.getElementById('entry-permission-card').addEventListener('click', function () { toast('只有管理员才能录入'); });
-  document.getElementById('btn-share-report').addEventListener('click', function () { toast('原型演示：转发到微信（略）'); });
   // 成员详情 + 预览 Ta 的视图
   var currentMember = '妈妈';
   var previewBar = document.getElementById('preview-bar');
